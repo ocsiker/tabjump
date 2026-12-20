@@ -21,7 +21,7 @@
     top: "22vh",
   };
 
-  const VERSION = "0.3.2";
+  const VERSION = "0.3.3";
   const LOG = "[TabJump]";
   const MRU_KEY = "tabjump.mru.v1";
   const THEME_KEY = "tabjump.theme";
@@ -190,6 +190,7 @@
           workspaceId: wsId,
           badge: wsName,
           icon: tab.favIconUrl || "",
+          tabId: tab.id,
           title,
           url,
           last: Math.max(mru[tab.id] || 0, tab.lastAccessed || 0),
@@ -720,6 +721,35 @@
     bm: "Enter m\u1edf (nh\u1ea3y t\u1edbi n\u1ebfu \u0111\u00e3 m\u1edf) \u00b7 Shift+Enter: m\u1edf \u1edf tab hi\u1ec7n t\u1ea1i \u00b7 Alt+Q: tab",
   };
 
+  // Icon candidates, tried in order until one loads. Tabs not loaded since
+  // Vivaldi started have no favIconUrl, so fall back to the icon drawn in the
+  // tab bar, then to the browser's favicon cache for the page address.
+  function iconList(it) {
+    const out = [];
+    if (it.icon && !/^chrome:\/\/favicon\//.test(it.icon)) out.push(it.icon);
+    if (it.tabId != null) {
+      const img = document.querySelector("#tab-" + it.tabId + " img");
+      if (img && img.src) out.push(img.src);
+    }
+    if (it.url && /^(https?|ftp|file):/i.test(it.url)) {
+      out.push("chrome://favicon/size/16@2x/" + it.url);
+      out.push("/_favicon/?pageUrl=" + encodeURIComponent(it.url) + "&size=32");
+    }
+    if (it.icon && /^chrome:\/\/favicon\//.test(it.icon)) out.push(it.icon);
+    return [...new Set(out)];
+  }
+
+  function nextIcon(img) {
+    const list = img._tjIcons || [];
+    const i = (img._tjIdx || 0) + 1;
+    if (i >= list.length) {
+      img.style.visibility = "hidden";
+      return;
+    }
+    img._tjIdx = i;
+    img.src = list[i];
+  }
+
   function render() {
     const { list, shown, sel, mode } = ui;
     if (!shown.length) {
@@ -729,7 +759,8 @@
     list.innerHTML = shown
       .slice(0, CONFIG.maxResults)
       .map((it, i) => {
-        const icon = it.icon ? '<img src="' + esc(it.icon) + '">' : '<span class="ph"></span>';
+        const icons = iconList(it);
+        const icon = icons.length ? '<img data-n="' + i + '" src="' + esc(icons[0]) + '">' : '<span class="ph"></span>';
         const badge = [it.badge, it.kind === "tab" && ui.multiWindow ? "C\u1eeda s\u1ed5 " + it.winNo : ""].filter(Boolean).join(" \u00b7 ");
         return (
           '<li data-i="' + i + '" class="' + (i === sel ? "sel" : "") + '">' + icon +
@@ -741,7 +772,13 @@
         );
       })
       .join("");
-    list.querySelectorAll("img").forEach((img) => img.addEventListener("error", () => (img.style.visibility = "hidden"), { once: true }));
+    list.querySelectorAll("img[data-n]").forEach((img) => {
+      img._tjIcons = iconList(shown[Number(img.dataset.n)]);
+      img._tjIdx = 0;
+      img.addEventListener("error", () => nextIcon(img));
+      // The favicon cache answers with a grey globe (16x16 default) when it
+      // knows no icon; keep that, it is better than an empty space.
+    });
     const selEl = list.querySelector("li.sel");
     if (selEl) selEl.scrollIntoView({ block: "nearest" });
   }
