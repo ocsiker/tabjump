@@ -12,7 +12,7 @@
 
   // ---- Settings -----------------------------------------------------------
   const CONFIG = {
-    hotkeyTabs: "Alt+E",
+    hotkeyTabs: "E",
     hotkeyBookmarks: "Alt+B",
     // true: print every key combo to the UI console (to find the right name)
     debugKeys: false,
